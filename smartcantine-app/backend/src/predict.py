@@ -58,6 +58,10 @@ def _normalize_api_input(user_input: dict[str, Any]) -> dict[str, Any]:
     x.setdefault("code_entree_raw", x.get("code_entree", ""))
     x.setdefault("code_dessert", x.get("code_dessert", ""))
     x.setdefault("plat", x.get("plat", ""))
+    # Extra CSV columns not sent by API — default to empty so the preprocessor finds them
+    x.setdefault("code_legumes", "")
+    x.setdefault("code_laitage", "")
+    x.setdefault("code_gouter", "")
 
     # Holiday flags
     comment = ""

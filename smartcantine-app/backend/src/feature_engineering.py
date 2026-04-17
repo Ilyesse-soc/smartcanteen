@@ -201,17 +201,23 @@ def add_weather_features(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def add_lag_features(df: pd.DataFrame, spec: FeatureSpec = FeatureSpec()) -> pd.DataFrame:
-    """Lag and rolling features per sector, sorted by date. Shift(1) prevents data leakage."""
+    """Lag and rolling features per sector, sorted by date. Shift(1) prevents data leakage.
+    At inference time targets are absent — fills NaN (imputed downstream)."""
     out = df.copy()
     out = out.sort_values([spec.group_col, spec.date_col]).reset_index(drop=True)
 
-    grp_part = out.groupby(spec.group_col)[spec.target_participation]
-    out["lag_1_participation"] = grp_part.shift(1)
-    out["lag_7_participation"] = grp_part.shift(7)
-    out["roll7_participation"] = (
-        grp_part.apply(lambda s: s.shift(1).rolling(window=7, min_periods=3).mean())
-        .reset_index(level=0, drop=True)
-    )
+    if spec.target_participation in out.columns:
+        grp_part = out.groupby(spec.group_col)[spec.target_participation]
+        out["lag_1_participation"] = grp_part.shift(1)
+        out["lag_7_participation"] = grp_part.shift(7)
+        out["roll7_participation"] = (
+            grp_part.apply(lambda s: s.shift(1).rolling(window=7, min_periods=3).mean())
+            .reset_index(level=0, drop=True)
+        )
+    else:
+        out["lag_1_participation"] = np.nan
+        out["lag_7_participation"] = np.nan
+        out["roll7_participation"] = np.nan
 
     if spec.target_gaspillage in out.columns:
         grp_gas = out.groupby(spec.group_col)[spec.target_gaspillage]
@@ -220,6 +226,9 @@ def add_lag_features(df: pd.DataFrame, spec: FeatureSpec = FeatureSpec()) -> pd.
             grp_gas.apply(lambda s: s.shift(1).rolling(window=7, min_periods=3).mean())
             .reset_index(level=0, drop=True)
         )
+    else:
+        out["lag_1_gaspillage"] = np.nan
+        out["roll7_gaspillage"] = np.nan
 
     return out
 

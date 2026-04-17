@@ -1,6 +1,4 @@
-from __future__ import annotations
-
-from datetime import date
+from datetime import date as DateType
 from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -9,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 class PredictionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    date: Optional[date] = Field(
+    date: Optional[DateType] = Field(
         default=None,
         description="Date du service (défaut: aujourd'hui). Utilisée pour extraire jour/mois/semaine.",
     )

@@ -22,7 +22,7 @@ export async function createAiPredictionApi(
     throw new Error(message);
   }
 
-  if (!data || typeof data !== "object" || !("repas_prevus" in data)) {
+  if (!data || typeof data !== "object" || !("taux_participation_predit" in data)) {
     throw new Error("Réponse invalide du backend IA.");
   }
 
