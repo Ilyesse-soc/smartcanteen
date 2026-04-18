@@ -155,6 +155,8 @@ function firstNonEmpty(row: ParsedRow, keys: string[]): string | null {
 
 export function mealsFromRow(row: ParsedRow): number | null {
   const raw = firstNonEmpty(row, [
+    "total_realise",
+    "repas_realises",
     "nb_repas_consommes",
     "repas_consommes",
     "nb_repas",
@@ -236,7 +238,7 @@ export function pickDefaultPredictionRow(rows: ParsedRow[]): { row: ParsedRow; d
     .map((r) => {
       const date = r.date;
       const dateTs = date ? parseDateIso(date) : null;
-      const cantineId = toNumber(r.cantine_id) ?? toNumber(r.cantineid);
+      const cantineId = toNumber(r.cantine_id) ?? toNumber(r.cantineid) ?? toNumber(r.secteur);
       return { r, date: date ?? null, dateTs, cantineId: cantineId != null ? Math.trunc(cantineId) : null };
     })
     .filter((x) => x.dateTs != null);
@@ -260,7 +262,7 @@ export function pickDefaultPredictionRow(rows: ParsedRow[]): { row: ParsedRow; d
   }
 
   // 5) fallback: première ligne
-  const cantineId = toNumber(rows[0].cantine_id) ?? toNumber(rows[0].cantineid);
+  const cantineId = toNumber(rows[0].cantine_id) ?? toNumber(rows[0].cantineid) ?? toNumber(rows[0].secteur);
   return { row: rows[0], date: rows[0].date ?? null, cantineId: cantineId != null ? Math.trunc(cantineId) : null };
 }
 
