@@ -212,7 +212,6 @@ async def import_csv(
         selected_date=selected_date,
         cantine_id=secteur_id,
         ai_payload=payload,
-        csv_text=text,
     )
     db.add(entity)
     await db.flush()

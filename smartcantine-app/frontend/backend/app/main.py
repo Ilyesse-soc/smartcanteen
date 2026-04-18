@@ -50,13 +50,19 @@ app.include_router(invitations.router, prefix="/api")
 app.include_router(csv_imports.router, prefix="/api")
 
 
-# ── Ensure CSV imports table exists (MariaDB/SQLite) ─────────────────────
+# ── Ensure CSV imports table exists + drop legacy columns ─────────────────
 @app.on_event("startup")
 async def _ensure_csv_imports_table() -> None:
     from app.models.csv_import import CsvImport  # noqa: F401
+    from sqlalchemy import text as sa_text
 
     async with engine.begin() as conn:
         await conn.run_sync(lambda sync_conn: CsvImport.__table__.create(sync_conn, checkfirst=True))
+        # Drop csv_text if it still exists (legacy column, too large for big CSVs)
+        try:
+            await conn.execute(sa_text("ALTER TABLE csv_imports DROP COLUMN csv_text"))
+        except Exception:
+            pass  # Column already absent — nothing to do
 
 
 # ── SQLite bootstrap (mode 3 conteneurs) ───────────────────────────────────

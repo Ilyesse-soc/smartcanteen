@@ -6,7 +6,7 @@ pour pouvoir relancer des prédictions côté frontend.
 
 from datetime import datetime
 
-from sqlalchemy import BigInteger, DateTime, Integer, JSON, String, Text, func
+from sqlalchemy import BigInteger, DateTime, Integer, JSON, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -29,4 +29,3 @@ class CsvImport(Base):
     cantine_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     ai_payload: Mapped[dict | None] = mapped_column(JSON, nullable=True)
-    csv_text: Mapped[str] = mapped_column(Text, nullable=False)
