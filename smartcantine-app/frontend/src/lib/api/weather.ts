@@ -1,5 +1,5 @@
-const CANTEEN_LAT = parseFloat(process.env.NEXT_PUBLIC_CANTEEN_LAT ?? "45.7676");
-const CANTEEN_LON = parseFloat(process.env.NEXT_PUBLIC_CANTEEN_LON ?? "4.8344");
+const CANTEEN_LAT = parseFloat(process.env.NEXT_PUBLIC_CANTEEN_LAT ?? "48.7739");
+const CANTEEN_LON = parseFloat(process.env.NEXT_PUBLIC_CANTEEN_LON ?? "2.0050");
 
 export interface WeatherData {
   temperature: number;

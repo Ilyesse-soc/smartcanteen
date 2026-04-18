@@ -80,6 +80,8 @@ services:
       args:
         # Base URL utilisée par le navigateur pour appeler le backend dashboard (auth/users)
         NEXT_PUBLIC_API_URL: http://localhost:${DASHBOARD_API_PORT:-8000}/api
+        NEXT_PUBLIC_CANTEEN_LAT: ${NEXT_PUBLIC_CANTEEN_LAT:-48.7739}
+        NEXT_PUBLIC_CANTEEN_LON: ${NEXT_PUBLIC_CANTEEN_LON:-2.0050}
     restart: unless-stopped
     depends_on:
       - dashboard-api
