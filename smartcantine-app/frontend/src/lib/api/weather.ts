@@ -23,7 +23,7 @@ export async function fetchWeatherForDate(
   const target = new Date(`${dateIso}T00:00:00`);
 
   const baseUrl =
-    target <= today
+    target < today
       ? "https://archive-api.open-meteo.com/v1/archive"
       : "https://api.open-meteo.com/v1/forecast";
 
@@ -49,6 +49,8 @@ export async function fetchWeatherForDate(
       wind_speed_10m_max: (number | null)[];
     };
   };
+
+  if (!data.daily) throw new Error("Open-Meteo returned no daily data");
 
   return {
     temperature: data.daily.temperature_2m_mean[0] ?? WEATHER_DEFAULTS.temperature,
