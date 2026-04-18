@@ -20,7 +20,6 @@ import {
   pickDefaultPredictionRow,
   toAiPredictionRequestFromRow,
   mealsFromRow,
-  wasteKgFromRow,
   saveLastCsvImport,
 } from "@/lib/csv/cantineCsv";
 import { apiClient, extractApiError } from "@/lib/api/client";
@@ -57,7 +56,7 @@ export default function DatabasePage() {
   const [savedInfo, setSavedInfo] = useState<{ id: number; rowCount: number; fileName: string } | null>(null);
   const [parseError, setParseError] = useState<string | null>(null);
   const [rowCount, setRowCount] = useState<number | null>(null);
-  const [sampleRows, setSampleRows] = useState<Array<{ id: number; date: string; nb: string; plat: string; gasp: string }>>([]);
+  const [sampleRows, setSampleRows] = useState<Array<{ id: number; date: string; nb: string; plat: string; secteur: string }>>([]);
   const [selectedMeta, setSelectedMeta] = useState<{ date: string | null; cantineId: number | null } | null>(null);
   const [selectedPayloadOk, setSelectedPayloadOk] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -114,13 +113,12 @@ export default function DatabasePage() {
           date: r.date || "—",
           nb: (() => {
             const n = mealsFromRow(r);
-            return n == null ? "—" : String(n);
+            if (n != null) return String(n);
+            const taux = parseFloat(r.taux_participation ?? "");
+            return Number.isFinite(taux) ? `${Math.round(taux * 100)} %` : "—";
           })(),
-          plat: r.menu_type || "—",
-          gasp: (() => {
-            const kg = wasteKgFromRow(r);
-            return kg == null ? "—" : kg.toLocaleString("fr-FR", { maximumFractionDigits: 3 });
-          })(),
+          plat: r.plat || r.menu_type || "—",
+          secteur: r.secteur || "—",
         }));
         setSampleRows(preview);
 
@@ -391,7 +389,7 @@ export default function DatabasePage() {
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      {["Date", "Repas", "Plat", "Gasp. kg"].map((h) => (
+                      {["Date", "Repas", "Plat", "Secteur"].map((h) => (
                         <TableHead key={h} className="text-[10px] uppercase">{h}</TableHead>
                       ))}
                     </TableRow>
@@ -402,7 +400,7 @@ export default function DatabasePage() {
                         <TableCell className="text-sm">{row.date}</TableCell>
                         <TableCell className="text-sm font-semibold">{row.nb}</TableCell>
                         <TableCell className="text-sm">{row.plat}</TableCell>
-                        <TableCell className="text-sm">{row.gasp}</TableCell>
+                        <TableCell className="text-sm">{row.secteur}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
