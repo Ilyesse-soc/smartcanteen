@@ -287,7 +287,8 @@ export default function PredictionsPage() {
     const iso = importInfo?.source?.date;
     if (!iso) return tomorrowDate;
     const parsed = new Date(`${iso}T00:00:00`);
-    return Number.isFinite(parsed.getTime()) ? parsed : tomorrowDate;
+    if (!Number.isFinite(parsed.getTime())) return tomorrowDate;
+    return parsed >= tomorrowDate ? parsed : tomorrowDate;
   }, [importInfo, tomorrowDate]);
 
   const selectedDayLabel = useMemo(() => {
