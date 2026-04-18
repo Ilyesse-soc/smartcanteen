@@ -233,7 +233,7 @@ export default function PredictionsPage() {
   // Editable params (pre-filled from CSV import when available)
   const [params, setParams] = useState<Omit<AiPredictionRequest, "date" | "temperature" | "humidite" | "vent">>(DEFAULT_PARAMS);
   const [weatherData, setWeatherData] = useState<WeatherData>(WEATHER_DEFAULTS);
-  const [weatherLoading, setWeatherLoading] = useState(false);
+  const [weatherLoading, setWeatherLoading] = useState(true);
   const [weatherError, setWeatherError] = useState(false);
 
   const tomorrowDate = useMemo(() => {
@@ -334,23 +334,27 @@ export default function PredictionsPage() {
   }, [scope, selectedDayDate, buildPayload]);
 
   useEffect(() => {
-    if (!importInfo || autoRan) return;
+    if (!importInfo || autoRan || weatherLoading) return;
     setScope("day");
     setAutoRan(true);
     void runPrediction();
-  }, [importInfo, autoRan, runPrediction]);
+  }, [importInfo, autoRan, runPrediction, weatherLoading]);
 
   useEffect(() => {
+    let cancelled = false;
     const dateIso = formatDateIso(selectedDayDate);
     setWeatherLoading(true);
     setWeatherError(false);
     fetchWeatherForDate(dateIso)
-      .then((data) => setWeatherData(data))
+      .then((data) => { if (!cancelled) setWeatherData(data); })
       .catch(() => {
-        setWeatherError(true);
-        toast.warning("Météo indisponible — valeurs par défaut utilisées.");
+        if (!cancelled) {
+          setWeatherError(true);
+          toast.warning("Météo indisponible — valeurs par défaut utilisées.");
+        }
       })
-      .finally(() => setWeatherLoading(false));
+      .finally(() => { if (!cancelled) setWeatherLoading(false); });
+    return () => { cancelled = true; };
   }, [selectedDayDate]);
 
   return (
