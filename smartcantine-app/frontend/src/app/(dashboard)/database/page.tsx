@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/table";
 import {
   Upload, FileUp, FolderOpen, Info, FileSpreadsheet, Rows3,
-  ArrowRight, Database, X, Brain, Loader2,
+  Database, X, Brain, Loader2,
   CheckCircle, Check, XCircle, History,
 } from "lucide-react";
 
@@ -19,21 +19,10 @@ import {
   parseCantineRows,
   pickDefaultPredictionRow,
   toAiPredictionRequestFromRow,
-  mealsFromRow,
+  tauxParticipationFromRow,
   saveLastCsvImport,
 } from "@/lib/csv/cantineCsv";
 import { apiClient, extractApiError } from "@/lib/api/client";
-
-const mappings = [
-  { csv: "jour_semaine", bdd: "feature_jour" },
-  { csv: "mois", bdd: "feature_mois" },
-  { csv: "nb_inscrits", bdd: "feature_inscrits" },
-  { csv: "nb_absents_prevus", bdd: "feature_absents" },
-  { csv: "menu_type", bdd: "feature_menu" },
-  { csv: "stock_disponible_kg", bdd: "feature_stock" },
-  { csv: "quantite_produite_kg", bdd: "feature_production" },
-  { csv: "portion_moyenne_kg", bdd: "feature_portion" },
-];
 
 const importSteps = [
   { p: 30, t: "Insertion…", s: "438 / 1 247 lignes" },
@@ -111,13 +100,8 @@ export default function DatabasePage() {
         const preview = rows.slice(0, 3).map((r, idx) => ({
           id: idx + 1,
           date: r.date || "—",
-          nb: (() => {
-            const n = mealsFromRow(r);
-            if (n != null) return String(n);
-            const taux = parseFloat(r.taux_participation ?? "");
-            return Number.isFinite(taux) ? `${Math.round(taux * 100)} %` : "—";
-          })(),
-          plat: r.plat || r.menu_type || "—",
+          nb: tauxParticipationFromRow(r) ?? "—",
+          plat: r.plat || "—",
           secteur: r.secteur || "—",
         }));
         setSampleRows(preview);
@@ -355,19 +339,9 @@ export default function DatabasePage() {
                 {selectedMeta && (
                   <p className="text-xs text-muted-foreground">
                     Ligne utilisée par défaut pour la prédiction : {selectedMeta.date ?? "date inconnue"}
-                    {selectedMeta.cantineId != null ? ` · cantine ${selectedMeta.cantineId}` : ""}
+                    {selectedMeta.cantineId != null ? ` · secteur ${selectedMeta.cantineId}` : ""}
                   </p>
                 )}
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">Colonnes → base</p>
-                  {mappings.map((m) => (
-                    <div key={m.csv} className="grid grid-cols-[1fr_auto_1fr] gap-2 items-center mb-2">
-                      <div className="px-2.5 py-1.5 bg-muted rounded-md text-xs font-medium border">{m.csv}</div>
-                      <ArrowRight size={14} className="text-muted-foreground shrink-0" />
-                      <div className="px-2.5 py-1.5 bg-primary/5 border border-primary/20 rounded-md text-xs font-medium text-primary">{m.bdd}</div>
-                    </div>
-                  ))}
-                </div>
                 <div className="flex flex-wrap gap-2 pt-2 border-t">
                   <Button type="button" onClick={simulateImport} disabled={!canImport}><Database size={16} className="mr-1.5" /> Lancer l&apos;import</Button>
                   <Button type="button" variant="outline" onClick={reset}><X size={16} className="mr-1.5" /> Annuler</Button>

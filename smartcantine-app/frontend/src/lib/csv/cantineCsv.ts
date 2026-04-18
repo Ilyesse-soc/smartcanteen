@@ -153,41 +153,10 @@ function firstNonEmpty(row: ParsedRow, keys: string[]): string | null {
   return null;
 }
 
-export function mealsFromRow(row: ParsedRow): number | null {
-  const raw = firstNonEmpty(row, [
-    "total_realise",
-    "repas_realises",
-    "nb_repas_consommes",
-    "repas_consommes",
-    "nb_repas",
-    "repas",
-    "nombre_repas",
-    "nbrepas",
-  ]);
-  const n = toNumber(raw);
-  return n == null ? null : Math.max(0, Math.round(n));
-}
-
-export function wasteKgFromRow(row: ParsedRow): number | null {
-  const kgRaw = firstNonEmpty(row, [
-    "gaspillage_kg",
-    "gasp_kg",
-    "gaspillagekg",
-    "gaspillage",
-    "gaspillage_total_kg",
-  ]);
-  const kg = toNumber(kgRaw);
-  if (kg != null) return kg;
-
-  const gRaw = firstNonEmpty(row, [
-    "gaspillage_g",
-    "gasp_g",
-    "gaspillage_grammes",
-    "gaspillage_gramme",
-  ]);
-  const g = toNumber(gRaw);
-  if (g == null) return null;
-  return g / 1000;
+export function tauxParticipationFromRow(row: ParsedRow): string | null {
+  const taux = toNumber(row.taux_participation);
+  if (taux == null) return null;
+  return `${Math.round(taux * 100)} %`;
 }
 
 export function parseCantineRows(csvText: string): { headers: string[]; rows: ParsedRow[] } {
@@ -238,12 +207,12 @@ export function pickDefaultPredictionRow(rows: ParsedRow[]): { row: ParsedRow; d
     .map((r) => {
       const date = r.date;
       const dateTs = date ? parseDateIso(date) : null;
-      const cantineId = toNumber(r.cantine_id) ?? toNumber(r.cantineid) ?? toNumber(r.secteur);
+      const cantineId = toNumber(r.secteur);
       return { r, date: date ?? null, dateTs, cantineId: cantineId != null ? Math.trunc(cantineId) : null };
     })
     .filter((x) => x.dateTs != null);
 
-  // 1) Demain + cantine_id=1 si possible
+  // 1) Demain + secteur=1 si possible
   const tomorrowCantine1 = withDate.find((x) => x.date === targetDate && x.cantineId === 1);
   if (tomorrowCantine1) return { row: tomorrowCantine1.r, date: tomorrowCantine1.date, cantineId: tomorrowCantine1.cantineId };
 
@@ -251,7 +220,7 @@ export function pickDefaultPredictionRow(rows: ParsedRow[]): { row: ParsedRow; d
   const tomorrowAny = withDate.find((x) => x.date === targetDate);
   if (tomorrowAny) return { row: tomorrowAny.r, date: tomorrowAny.date, cantineId: tomorrowAny.cantineId };
 
-  // 3) Date max + cantine_id=1
+  // 3) Date max + secteur=1
   const cantine1 = withDate.filter((x) => x.cantineId === 1).sort((a, b) => (b.dateTs! - a.dateTs!));
   if (cantine1[0]) return { row: cantine1[0].r, date: cantine1[0].date, cantineId: cantine1[0].cantineId };
 
@@ -262,7 +231,7 @@ export function pickDefaultPredictionRow(rows: ParsedRow[]): { row: ParsedRow; d
   }
 
   // 5) fallback: première ligne
-  const cantineId = toNumber(rows[0].cantine_id) ?? toNumber(rows[0].cantineid) ?? toNumber(rows[0].secteur);
+  const cantineId = toNumber(rows[0].secteur);
   return { row: rows[0], date: rows[0].date ?? null, cantineId: cantineId != null ? Math.trunc(cantineId) : null };
 }
 

@@ -78,7 +78,7 @@ def _pick_default_row(
     def _meta(r: dict[str, str]) -> tuple[str | None, datetime | None, int | None]:
         date_s = r.get("date")
         date_dt = _parse_date_iso(date_s) if date_s else None
-        secteur_raw = _to_float(r.get("secteur") or r.get("cantine_id") or r.get("cantineid"))
+        secteur_raw = _to_float(r.get("secteur"))
         secteur = int(round(secteur_raw)) if secteur_raw is not None else None
         return date_s, date_dt, secteur
 
@@ -109,7 +109,7 @@ def _pick_default_row(
 
     # 5) Fallback : première ligne
     r0 = rows[0]
-    sec_raw = _to_float(r0.get("secteur") or r0.get("cantine_id"))
+    sec_raw = _to_float(r0.get("secteur"))
     sec0 = int(round(sec_raw)) if sec_raw is not None else None
     return r0, r0.get("date"), sec0
 
