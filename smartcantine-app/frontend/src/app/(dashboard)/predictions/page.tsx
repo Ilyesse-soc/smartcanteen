@@ -214,6 +214,47 @@ function WeekResult({
   );
 }
 
+function WeatherBadge({
+  data,
+  loading,
+  error,
+}: {
+  data: WeatherData;
+  loading: boolean;
+  error: boolean;
+}) {
+  if (loading) {
+    return (
+      <div className="flex items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
+        <Loader2 size={14} className="animate-spin" />
+        Récupération de la météo…
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/30 dark:border-amber-900 dark:text-amber-300">
+        Météo indisponible — valeurs par défaut utilisées ({data.temperature}°C · {data.humidite}% · {data.vent} km/h)
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
+      <Cloud size={14} />
+      <span>
+        Météo auto —{" "}
+        <strong className="text-foreground">{data.temperature}°C</strong>
+        {" · "}
+        <strong className="text-foreground">{data.humidite}%</strong> humidité
+        {" · "}
+        <strong className="text-foreground">{data.vent} km/h</strong> vent
+      </span>
+    </div>
+  );
+}
+
 const DEFAULT_PARAMS: Omit<AiPredictionRequest, "date" | "temperature" | "humidite" | "vent"> = {
   secteur: 1,
   code_plat: "VBF",
@@ -408,25 +449,9 @@ export default function PredictionsPage() {
             </div>
 
             {/* Météo */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              {[
-                { label: "Température (°C)", key: "temperature", min: -10, max: 45, step: 0.5 },
-                { label: "Humidité (%)", key: "humidite", min: 0, max: 100, step: 1 },
-                { label: "Vent (km/h)", key: "vent", min: 0, max: 100, step: 0.5 },
-              ].map(({ label, key, min, max, step }) => (
-                <div key={key} className="space-y-1.5">
-                  <label className="text-sm font-medium">{label}</label>
-                  <input
-                    type="number"
-                    min={min}
-                    max={max}
-                    step={step}
-                    value={params[key as keyof typeof params] as number}
-                    onChange={(e) => setParams((p) => ({ ...p, [key]: parseFloat(e.target.value) || 0 }))}
-                    className="w-full h-10 rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                  />
-                </div>
-              ))}
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium">Météo</label>
+              <WeatherBadge data={weatherData} loading={weatherLoading} error={weatherError} />
             </div>
 
             {/* Menu */}
