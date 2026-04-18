@@ -1,4 +1,4 @@
-"""app/routers/csv_imports.py — Import CSV (historique)"""
+"""app/routers/csv_imports.py — Import CSV (data-meteo.csv)"""
 
 from __future__ import annotations
 
@@ -63,79 +63,82 @@ def _parse_date_iso(value: str) -> datetime | None:
         return None
 
 
-def _pick_default_row(rows: list[dict[str, str]]) -> tuple[dict[str, str], str | None, int | None]:
+def _pick_default_row(
+    rows: list[dict[str, str]],
+) -> tuple[dict[str, str], str | None, int | None]:
+    """Sélectionne la ligne la plus pertinente pour la prédiction.
+
+    Priorité : demain + secteur=1 > demain + autre secteur > date max + secteur=1 > date max > première ligne.
+    """
     if not rows:
         raise ValueError("Aucune ligne de données détectée dans le CSV.")
 
     tomorrow = (datetime.utcnow() + timedelta(days=1)).strftime("%Y-%m-%d")
 
-    def meta(r: dict[str, str]) -> tuple[str | None, datetime | None, int | None]:
+    def _meta(r: dict[str, str]) -> tuple[str | None, datetime | None, int | None]:
         date_s = r.get("date")
         date_dt = _parse_date_iso(date_s) if date_s else None
-        cantine = _to_float(r.get("cantine_id") or r.get("cantineid"))
-        cantine_id = int(cantine) if cantine is not None else None
-        return date_s, date_dt, cantine_id
+        secteur_raw = _to_float(r.get("secteur") or r.get("cantine_id") or r.get("cantineid"))
+        secteur = int(round(secteur_raw)) if secteur_raw is not None else None
+        return date_s, date_dt, secteur
 
-    metas: list[tuple[dict[str, str], str | None, datetime | None, int | None]] = []
-    for r in rows:
-        d_s, d_dt, c_id = meta(r)
-        metas.append((r, d_s, d_dt, c_id))
+    metas = [(_meta(r), r) for r in rows]
 
-    # 1) Demain + cantine_id=1
-    for r, d_s, _d_dt, c_id in metas:
-        if d_s == tomorrow and c_id == 1:
-            return r, d_s, c_id
+    # 1) Demain + secteur=1
+    for (d_s, _dt, sec), r in metas:
+        if d_s == tomorrow and sec == 1:
+            return r, d_s, sec
 
-    # 2) Demain + première cantine
-    for r, d_s, _d_dt, c_id in metas:
+    # 2) Demain + premier secteur disponible
+    for (d_s, _dt, sec), r in metas:
         if d_s == tomorrow:
-            return r, d_s, c_id
+            return r, d_s, sec
 
-    # 3) Date max + cantine_id=1
-    dated = [m for m in metas if m[2] is not None]
-    cantine1 = [m for m in dated if m[3] == 1]
-    cantine1.sort(key=lambda x: x[2], reverse=True)
-    if cantine1:
-        r, d_s, _d_dt, c_id = cantine1[0]
-        return r, d_s, c_id
+    # 3) Date max + secteur=1
+    dated = [((d_s, dt, sec), r) for (d_s, dt, sec), r in metas if dt is not None]
+    sec1 = sorted([(m, r) for m, r in dated if m[2] == 1], key=lambda x: x[0][1], reverse=True)
+    if sec1:
+        (d_s, _dt, sec), r = sec1[0]
+        return r, d_s, sec
 
     # 4) Date max globale
-    dated.sort(key=lambda x: x[2], reverse=True)
-    if dated:
-        r, d_s, _d_dt, c_id = dated[0]
-        return r, d_s, c_id
+    dated_sorted = sorted(dated, key=lambda x: x[0][1], reverse=True)
+    if dated_sorted:
+        (d_s, _dt, sec), r = dated_sorted[0]
+        return r, d_s, sec
 
-    # 5) fallback: première ligne
-    _r0 = rows[0]
-    c = _to_float(_r0.get("cantine_id") or _r0.get("cantineid"))
-    c_id = int(c) if c is not None else None
-    return _r0, _r0.get("date"), c_id
+    # 5) Fallback : première ligne
+    r0 = rows[0]
+    sec_raw = _to_float(r0.get("secteur") or r0.get("cantine_id"))
+    sec0 = int(round(sec_raw)) if sec_raw is not None else None
+    return r0, r0.get("date"), sec0
 
 
 def _build_ai_payload(row: dict[str, str]) -> dict[str, Any]:
-    jour = row.get("jour_semaine")
-    menu = row.get("menu_type")
-    required_str = {"jour_semaine": jour, "menu_type": menu}
-    for k, v in required_str.items():
-        if not v:
-            raise ValueError(f"Colonne '{k}' invalide ou manquante.")
+    """Construit le payload AiPredictionRequest depuis une ligne normalisée de data-meteo.csv."""
+    # Secteur : 1, 2 ou 3 — défaut 1 si absent ou invalide
+    secteur_raw = _to_float(row.get("secteur"))
+    secteur = int(round(secteur_raw)) if secteur_raw is not None else 1
+    if secteur not in (1, 2, 3):
+        secteur = 1
 
-    def req_num(key: str) -> float:
-        n = _to_float(row.get(key))
-        if n is None:
-            raise ValueError(f"Colonne '{key}' invalide ou manquante.")
-        return n
+    # Flags calendaires depuis commentaire_semaine
+    commentaire = (row.get("commentaire_semaine") or "").upper()
+    is_ferie = "FERIE" in commentaire
+    is_vacances = "VACANCES" in commentaire
 
     payload: dict[str, Any] = {
-        "jour_semaine": jour,
-        "mois": int(round(req_num("mois"))),
-        "nb_inscrits": int(round(req_num("nb_inscrits"))),
-        "nb_absents_prevus": int(round(req_num("nb_absents_prevus"))),
-        "menu_type": menu,
-        "stock_disponible_kg": req_num("stock_disponible_kg"),
-        "quantite_produite_kg": req_num("quantite_produite_kg"),
-        "portion_moyenne_kg": req_num("portion_moyenne_kg"),
+        "secteur": secteur,
+        "code_plat": row.get("code_plat") or "INCONNU",
+        "is_ferie": is_ferie,
+        "is_vacances": is_vacances,
     }
+
+    for field in ("code_entree", "code_dessert", "plat", "date"):
+        val = row.get(field)
+        if val and val.strip():
+            payload[field] = val.strip()
+
     return payload
 
 
@@ -144,7 +147,7 @@ async def import_csv(
     file: Annotated[UploadFile, File(...)],
     db: Annotated[AsyncSession, Depends(get_db)],
     current_user: Annotated[User, Depends(require_role("admin"))],
-):
+) -> CsvImportResponse:
     if not file.filename:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -160,7 +163,6 @@ async def import_csv(
             detail={"code": "INVALID_ENCODING", "message": "CSV doit être encodé en UTF-8."},
         )
 
-    # Parse (détection séparateur: ',' / ';' / tab / '|')
     sample = "\n".join(text.splitlines()[:5])
     try:
         dialect = csv.Sniffer().sniff(sample, delimiters=",;\t|")
@@ -195,7 +197,7 @@ async def import_csv(
         rows.append(row)
 
     try:
-        picked_row, selected_date, cantine_id = _pick_default_row(rows)
+        picked_row, selected_date, secteur_id = _pick_default_row(rows)
         payload = _build_ai_payload(picked_row)
     except ValueError as e:
         raise HTTPException(
@@ -208,7 +210,7 @@ async def import_csv(
         file_name=file.filename,
         row_count=len(rows),
         selected_date=selected_date,
-        cantine_id=cantine_id,
+        cantine_id=secteur_id,
         ai_payload=payload,
         csv_text=text,
     )
@@ -229,7 +231,7 @@ async def import_csv(
 async def latest_import(
     db: Annotated[AsyncSession, Depends(get_db)],
     _current_user: Annotated[User, Depends(require_role("admin", "predictor"))],
-):
+) -> CsvImportResponse:
     q = select(CsvImport).order_by(desc(CsvImport.imported_at)).limit(1)
     entity = (await db.execute(q)).scalars().first()
     if entity is None:
@@ -253,7 +255,7 @@ async def list_imports(
     db: Annotated[AsyncSession, Depends(get_db)],
     _current_user: Annotated[User, Depends(require_role("admin"))],
     limit: int = 10,
-):
+) -> CsvImportListResponse:
     safe_limit = max(1, min(int(limit), 50))
     q = select(CsvImport).order_by(desc(CsvImport.imported_at)).limit(safe_limit)
     entities = (await db.execute(q)).scalars().all()
