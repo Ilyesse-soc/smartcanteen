@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/table";
 import Link from "next/link";
 import {
-  Sparkles, CalendarRange, BarChart3, Loader2, CheckCircle, LayoutDashboard,
+  Sparkles, CalendarRange, BarChart3, Loader2, CheckCircle, LayoutDashboard, Cloud,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -18,6 +18,7 @@ import { createAiPredictionApi } from "@/lib/api/aiPredictions";
 import { loadLastCsvImport, saveLastCsvImport } from "@/lib/csv/cantineCsv";
 import { apiClient, extractApiError } from "@/lib/api/client";
 import type { AiPredictionRequest, AiPredictionResponse } from "@/types";
+import { fetchWeatherForDate, WEATHER_DEFAULTS, type WeatherData } from "@/lib/api/weather";
 
 type Scope = "day" | "week";
 
@@ -213,11 +214,8 @@ function WeekResult({
   );
 }
 
-const DEFAULT_PARAMS: Omit<AiPredictionRequest, "date"> = {
+const DEFAULT_PARAMS: Omit<AiPredictionRequest, "date" | "temperature" | "humidite" | "vent"> = {
   secteur: 1,
-  temperature: 12,
-  humidite: 65,
-  vent: 3,
   code_plat: "VBF",
   is_ferie: false,
   is_vacances: false,
@@ -233,7 +231,10 @@ export default function PredictionsPage() {
   const [importInfo, setImportInfo] = useState<ReturnType<typeof loadLastCsvImport> | null>(null);
 
   // Editable params (pre-filled from CSV import when available)
-  const [params, setParams] = useState<Omit<AiPredictionRequest, "date">>(DEFAULT_PARAMS);
+  const [params, setParams] = useState<Omit<AiPredictionRequest, "date" | "temperature" | "humidite" | "vent">>(DEFAULT_PARAMS);
+  const [weatherData, setWeatherData] = useState<WeatherData>(WEATHER_DEFAULTS);
+  const [weatherLoading, setWeatherLoading] = useState(false);
+  const [weatherError, setWeatherError] = useState(false);
 
   const tomorrowDate = useMemo(() => {
     const d = new Date();
@@ -258,9 +259,6 @@ export default function PredictionsPage() {
     const p = importInfo.payload;
     setParams({
       secteur: p.secteur ?? 1,
-      temperature: p.temperature ?? 12,
-      humidite: p.humidite ?? 65,
-      vent: p.vent ?? 3,
       code_plat: p.code_plat ?? "VBF",
       code_entree: p.code_entree,
       code_dessert: p.code_dessert,
@@ -303,7 +301,8 @@ export default function PredictionsPage() {
   const buildPayload = useCallback((date: Date): AiPredictionRequest => ({
     date: formatDateIso(date),
     ...params,
-  }), [params]);
+    ...weatherData,
+  }), [params, weatherData]);
 
   const runPrediction = useCallback(async () => {
     setLoading(true);
@@ -340,6 +339,19 @@ export default function PredictionsPage() {
     setAutoRan(true);
     void runPrediction();
   }, [importInfo, autoRan, runPrediction]);
+
+  useEffect(() => {
+    const dateIso = formatDateIso(selectedDayDate);
+    setWeatherLoading(true);
+    setWeatherError(false);
+    fetchWeatherForDate(dateIso)
+      .then((data) => setWeatherData(data))
+      .catch(() => {
+        setWeatherError(true);
+        toast.warning("Météo indisponible — valeurs par défaut utilisées.");
+      })
+      .finally(() => setWeatherLoading(false));
+  }, [selectedDayDate]);
 
   return (
     <>
