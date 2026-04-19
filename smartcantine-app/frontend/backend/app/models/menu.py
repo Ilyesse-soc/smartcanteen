@@ -2,6 +2,8 @@
 
 from datetime import date, datetime
 
+from sqlalchemy.dialects.mysql import BIGINT as MysqlBigInt, TINYINT as MysqlTinyInt
+from sqlalchemy.dialects.mysql import BIGINT as MysqlBigInt, TINYINT as MysqlTinyInt
 from sqlalchemy import (
     BigInteger, Boolean, CheckConstraint, Date, DateTime,
     Float, ForeignKey, SmallInteger, String, UniqueConstraint, func,
@@ -18,10 +20,10 @@ class Menu(Base):
         CheckConstraint("secteur BETWEEN 1 AND 3", name="chk_menus_secteur"),
     )
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(MysqlBigInt(unsigned=True), primary_key=True, autoincrement=True)
     ulid: Mapped[str] = mapped_column(String(26), unique=True, nullable=False)
     date: Mapped[date] = mapped_column(Date, nullable=False)
-    secteur: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    secteur: Mapped[int] = mapped_column(MysqlTinyInt(unsigned=True), nullable=False)
     code_plat: Mapped[str] = mapped_column(String(20), nullable=False)
     nom_plat: Mapped[str] = mapped_column(String(255), nullable=False)
     entree: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -35,7 +37,7 @@ class Menu(Base):
     predicted_error: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     created_by: Mapped[int] = mapped_column(
-        BigInteger,
+        MysqlBigInt(unsigned=True),
         ForeignKey("users.id", ondelete="RESTRICT", onupdate="CASCADE"),
         nullable=False,
     )
