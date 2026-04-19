@@ -137,3 +137,50 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   manage_users: "Gérer les membres",
   settings: "Paramètres",
 };
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Menus
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface Menu {
+  ulid: string;
+  date: string;          // YYYY-MM-DD
+  secteur: 1 | 2 | 3;
+  code_plat: string;
+  nom_plat: string;
+  entree: string | null;
+  dessert: string | null;
+  is_ferie: boolean;
+  is_vacances: boolean;
+  predicted_participation: number | null;  // 0–1 rate
+  predicted_waste: number | null;          // 0–1 rate
+  predicted_at: string | null;
+  predicted_error: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MenuListResponse {
+  items: Menu[];
+  total: number;
+}
+
+export interface MenuCreateRequest {
+  date: string;
+  secteur: 1 | 2 | 3;
+  code_plat: string;
+  nom_plat: string;
+  entree?: string;
+  dessert?: string;
+  is_ferie: boolean;
+  is_vacances: boolean;
+}
+
+export interface MenuUpdateRequest {
+  code_plat?: string;
+  nom_plat?: string;
+  entree?: string | null;
+  dessert?: string | null;
+  is_ferie?: boolean;
+  is_vacances?: boolean;
+}
