@@ -58,10 +58,12 @@ function isoDate(d: Date): string {
 function PredictionBadge({
   menu,
   canWrite,
+  recalculating,
   onRecalculate,
 }: {
   menu: Menu;
   canWrite: boolean;
+  recalculating: boolean;
   onRecalculate: (m: Menu) => void;
 }) {
   if (menu.predicted_error) {
@@ -73,11 +75,12 @@ function PredictionBadge({
         {canWrite && (
           <button
             type="button"
+            disabled={recalculating}
             onClick={(e) => { e.stopPropagation(); onRecalculate(menu); }}
-            className="inline-flex items-center gap-1 text-[10px] text-amber-700 hover:text-amber-900 border border-amber-300 rounded px-1.5 py-0.5 bg-amber-50 hover:bg-amber-100 transition-colors"
+            className="inline-flex items-center gap-1 text-[10px] text-amber-700 hover:text-amber-900 border border-amber-300 rounded px-1.5 py-0.5 bg-amber-50 hover:bg-amber-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <RefreshCw size={10} />
-            Recalculer
+            <RefreshCw size={10} className={recalculating ? "animate-spin" : ""} />
+            {recalculating ? "En cours…" : "Recalculer"}
           </button>
         )}
       </div>
@@ -103,12 +106,16 @@ function PredictionBadge({
 function MenuCard({
   menu,
   canWrite,
+  recalculating,
+  deleting,
   onEdit,
   onDelete,
   onRecalculate,
 }: {
   menu: Menu;
   canWrite: boolean;
+  recalculating: boolean;
+  deleting: boolean;
   onEdit: (m: Menu) => void;
   onDelete: (m: Menu) => void;
   onRecalculate: (m: Menu) => void;
@@ -128,11 +135,12 @@ function MenuCard({
           </button>
           <button
             type="button"
+            disabled={deleting}
             onClick={() => onDelete(menu)}
-            className="w-6 h-6 flex items-center justify-center rounded border border-border bg-background text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+            className="w-6 h-6 flex items-center justify-center rounded border border-border bg-background text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             aria-label="Supprimer"
           >
-            <Trash2 size={11} />
+            {deleting ? <Loader2 size={11} className="animate-spin" /> : <Trash2 size={11} />}
           </button>
         </div>
       )}
@@ -147,7 +155,7 @@ function MenuCard({
         )}
       </div>
 
-      <PredictionBadge menu={menu} canWrite={canWrite} onRecalculate={onRecalculate} />
+      <PredictionBadge menu={menu} canWrite={canWrite} recalculating={recalculating} onRecalculate={onRecalculate} />
     </div>
   );
 }
@@ -208,6 +216,14 @@ function MenuFormDialog({
     is_ferie: false,
     is_vacances: false,
   });
+
+  // Dismiss on Escape key
+  useEffect(() => {
+    if (!open) return;
+    const handler = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", handler);
+    return () => document.removeEventListener("keydown", handler);
+  }, [open, onClose]);
 
   // Reset form when dialog opens
   useEffect(() => {
@@ -315,6 +331,7 @@ function MenuFormDialog({
             </label>
             <select
               id="menu-code-plat"
+              autoFocus
               value={form.code_plat}
               onChange={(e) => setForm((f) => ({ ...f, code_plat: e.target.value }))}
               className="w-full h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
@@ -430,6 +447,10 @@ export default function MenuPage() {
   const [prefillSecteur, setPrefillSecteur] = useState<1 | 2 | 3 | undefined>();
   const [editMenu, setEditMenu] = useState<Menu | undefined>();
 
+  // In-flight guards (ulid of the menu currently being deleted/recalculated)
+  const [deletingUlid, setDeletingUlid] = useState<string | null>(null);
+  const [recalculatingUlid, setRecalculatingUlid] = useState<string | null>(null);
+
   // Compute week days (Mon–Fri)
   const weekDays = Array.from({ length: 5 }, (_, i) => addDays(weekStart, i));
 
@@ -486,22 +507,30 @@ export default function MenuPage() {
   };
 
   const handleDelete = async (menu: Menu) => {
+    if (deletingUlid === menu.ulid) return;
+    setDeletingUlid(menu.ulid);
     try {
       await deleteMenuApi(menu.ulid);
       setMenus((prev) => prev.filter((m) => m.ulid !== menu.ulid));
       toast.success("Menu supprimé.");
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Erreur lors de la suppression.");
+    } finally {
+      setDeletingUlid(null);
     }
   };
 
   const handleRecalculate = async (menu: Menu) => {
+    if (recalculatingUlid === menu.ulid) return;
+    setRecalculatingUlid(menu.ulid);
     try {
       const updated = await recalculatePredictionApi(menu.ulid);
       upsertMenu(updated);
       toast.success("Prédiction recalculée.");
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Erreur lors du recalcul de la prédiction.");
+    } finally {
+      setRecalculatingUlid(null);
     }
   };
 
@@ -597,6 +626,8 @@ export default function MenuPage() {
                           <MenuCard
                             menu={menu}
                             canWrite={canWrite}
+                            deleting={deletingUlid === menu.ulid}
+                            recalculating={recalculatingUlid === menu.ulid}
                             onEdit={openEdit}
                             onDelete={handleDelete}
                             onRecalculate={handleRecalculate}
