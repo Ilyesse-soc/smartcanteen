@@ -22,6 +22,7 @@ import {
   Users,
   LogOut,
   CalendarClock,
+  BookOpen,
   ChevronLeft,
   ChevronRight,
   type LucideIcon,
@@ -37,6 +38,7 @@ const ICONS: Record<NavIconId, LucideIcon> = {
   database: Database,
   users: Users,
   calendar: CalendarClock,
+  "book-open": BookOpen,
 };
 
 function initialsFromName(fullName: string): string {

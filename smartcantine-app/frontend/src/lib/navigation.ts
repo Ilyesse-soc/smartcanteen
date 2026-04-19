@@ -5,7 +5,7 @@
 
 import type { Role } from "@/types";
 
-export type NavIconId = "home" | "cpu" | "package" | "utensils" | "database" | "users" | "calendar";
+export type NavIconId = "home" | "cpu" | "package" | "utensils" | "database" | "users" | "calendar" | "book-open";
 
 export type NavItem = {
   label: string;
@@ -25,6 +25,12 @@ export const NAV_ITEMS: NavItem[] = [
     label: "Réservations",
     href: "/reservations",
     icon: "calendar",
+    allowedRoles: ["admin", "predictor", "reader"],
+  },
+  {
+    label: "Menus",
+    href: "/menu",
+    icon: "book-open",
     allowedRoles: ["admin", "predictor", "reader"],
   },
   {
@@ -67,7 +73,7 @@ export function getNavItemsForRole(role: Role): NavItem[] {
 export const ROUTE_PERMISSIONS: Record<string, readonly Role[]> = {
   "/predictions": ["admin", "predictor"],
   "/stocks": ["admin", "predictor"],
-  "/menu": ["admin", "predictor"],
+  "/menu": ["admin", "predictor", "reader"],
   "/reservations": ["admin", "predictor", "reader"],
   "/display": ["admin"],
   "/database": ["admin"],
