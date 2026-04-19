@@ -54,6 +54,7 @@ async def create_menu(db: AsyncSession, data: MenuCreate, created_by_id: int) ->
         await db.rollback()
         raise ValueError(f"Un menu existe déjà pour le {data.date} secteur {data.secteur}.")
 
+    await db.refresh(menu)
     await run_prediction(db, menu)
     return menu
 
@@ -81,6 +82,7 @@ async def update_menu(db: AsyncSession, menu: Menu, data: MenuUpdate) -> Menu:
         menu.dessert = data.dessert
 
     await db.flush()
+    await db.refresh(menu)
 
     if ai_fields_changed:
         await run_prediction(db, menu)
@@ -133,6 +135,7 @@ async def run_prediction(db: AsyncSession, menu: Menu) -> None:
         menu.predicted_error = str(exc)[:255]
 
     await db.flush()
+    await db.refresh(menu)
 
 
 async def _fetch_weather(menu_date: date, lat: float, lon: float) -> dict:
@@ -156,10 +159,13 @@ async def _fetch_weather(menu_date: date, lat: float, lon: float) -> dict:
         if res.status_code != 200:
             return WEATHER_DEFAULTS.copy()
         daily = res.json().get("daily", {})
+        t = (daily.get("temperature_2m_mean") or [None])[0]
+        h = (daily.get("relative_humidity_2m_mean") or [None])[0]
+        v = (daily.get("wind_speed_10m_max") or [None])[0]
         return {
-            "temperature": (daily.get("temperature_2m_mean") or [None])[0] or WEATHER_DEFAULTS["temperature"],
-            "humidite": (daily.get("relative_humidity_2m_mean") or [None])[0] or WEATHER_DEFAULTS["humidite"],
-            "vent": (daily.get("wind_speed_10m_max") or [None])[0] or WEATHER_DEFAULTS["vent"],
+            "temperature": t if t is not None else WEATHER_DEFAULTS["temperature"],
+            "humidite": h if h is not None else WEATHER_DEFAULTS["humidite"],
+            "vent": v if v is not None else WEATHER_DEFAULTS["vent"],
         }
     except Exception:
         return WEATHER_DEFAULTS.copy()
