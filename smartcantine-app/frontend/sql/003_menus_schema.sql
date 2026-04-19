@@ -1,6 +1,6 @@
 -- ============================================================
 -- SmartCanteen — Menus table
--- 002_menus_schema.sql
+-- 003_menus_schema.sql
 -- Compatible MariaDB 10.5+ / MySQL 8+
 -- ============================================================
 
@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS `menus` (
   `id`                      BIGINT UNSIGNED  NOT NULL AUTO_INCREMENT,
   `ulid`                    CHAR(26)         NOT NULL,
   `date`                    DATE             NOT NULL,
-  `secteur`                 TINYINT UNSIGNED NOT NULL,
+  `secteur`                 SMALLINT         NOT NULL,
   `code_plat`               VARCHAR(20)      NOT NULL,
   `nom_plat`                VARCHAR(255)     NOT NULL,
   `entree`                  VARCHAR(255)     NULL,
