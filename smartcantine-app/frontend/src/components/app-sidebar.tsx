@@ -16,12 +16,11 @@ import {
   Leaf,
   LayoutDashboard,
   Cpu,
-  Package,
   Utensils,
   Database,
   Users,
   LogOut,
-  CalendarClock,
+  BookOpen,
   ChevronLeft,
   ChevronRight,
   type LucideIcon,
@@ -32,11 +31,10 @@ const SIDEBAR_COLLAPSED_KEY = "smartcanteen-sidebar-collapsed";
 const ICONS: Record<NavIconId, LucideIcon> = {
   home: LayoutDashboard,
   cpu: Cpu,
-  package: Package,
   utensils: Utensils,
   database: Database,
   users: Users,
-  calendar: CalendarClock,
+  "book-open": BookOpen,
 };
 
 function initialsFromName(fullName: string): string {

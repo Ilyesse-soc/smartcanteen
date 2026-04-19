@@ -1,54 +1,33 @@
 from __future__ import annotations
 
-from collections import OrderedDict
 from dataclasses import dataclass
 from pathlib import Path
-from threading import Lock
 from typing import Any
 
 import numpy as np
 import pandas as pd
 from joblib import load
 
-try:
-    from autogluon.tabular import TabularPredictor
-except Exception:  # pragma: no cover
-    TabularPredictor = None  # type: ignore
-
-from src.business import BusinessResult, build_business_result
-from src.config import DEFAULT_SAFETY_MARGIN, PATHS
+from src.config import (
+    DATE_COL,
+    SECTOR_COL,
+    TARGET_GASPILLAGE,
+    TARGET_PARTICIPATION,
+    TEMP_COL,
+    HUMIDITY_COL,
+    WIND_COL,
+    PATHS,
+)
 from src.feature_engineering import FeatureSpec, build_feature_frame
+from src.business import build_business_result, BusinessResult
 from src.utils import cast_nullable_int_to_float
-
-
-_AUTOGLUON_CACHE_MAXSIZE = 2
-_AUTOGLUON_PREDICTOR_CACHE: OrderedDict[str, Any] = OrderedDict()
-_AUTOGLUON_CACHE_LOCK = Lock()
-_AUTOGLUON_PREDICT_LOCK = Lock()
-
-
-def _load_autogluon_predictor(model_path: str) -> Any:
-    if TabularPredictor is None:
-        raise RuntimeError("AutoGluon n'est pas importable pour l'inférence.")
-    with _AUTOGLUON_CACHE_LOCK:
-        predictor = _AUTOGLUON_PREDICTOR_CACHE.get(model_path)
-        if predictor is not None:
-            _AUTOGLUON_PREDICTOR_CACHE.move_to_end(model_path)
-            return predictor
-        predictor = TabularPredictor.load(model_path)
-        _AUTOGLUON_PREDICTOR_CACHE[model_path] = predictor
-        if len(_AUTOGLUON_PREDICTOR_CACHE) > _AUTOGLUON_CACHE_MAXSIZE:
-            _AUTOGLUON_PREDICTOR_CACHE.popitem(last=False)
-        return predictor
 
 
 @dataclass(frozen=True)
 class PredictionOutput:
-    nb_repas_predits: int
-    quantite_recommandee_kg: float
-    gaspillage_estime_kg: float
+    taux_participation_predit: float
+    taux_gaspillage_predit: float
     alertes: list[str]
-    kpis: dict[str, float]
     message: str
 
 
@@ -57,165 +36,105 @@ def load_artifact(model_path: Path | None = None) -> dict[str, Any]:
         model_path = PATHS.model_path
     if not model_path.exists():
         raise FileNotFoundError(
-            f"Modèle introuvable: {model_path}. Lancez d'abord `python main.py --all`."
+            f"Modèle introuvable: {model_path}. Lancez `python main.py --train`."
         )
     return load(model_path)
 
 
-def _normalize_streamlit_input(user_input: dict[str, Any]) -> dict[str, Any]:
+def _normalize_api_input(user_input: dict[str, Any]) -> dict[str, Any]:
     x = dict(user_input)
-    x.setdefault("cantine_id", 1)
-    x.setdefault("type_cantine", "scolaire")
 
-    x.setdefault("temperature", 12.0)
-    x.setdefault("pluie", 0)
+    # Ensure date is present
+    if DATE_COL not in x or not x[DATE_COL]:
+        x[DATE_COL] = pd.Timestamp.today().normalize().isoformat()
 
-    menu_type = str(x.get("menu_type", "standard"))
-    if menu_type == "poisson":
-        x.setdefault("viande", 0)
-        x.setdefault("poisson", 1)
-        x.setdefault("vegetarien", 0)
-        x.setdefault("dessert_populaire", 1)
-    elif menu_type == "vegetarien":
-        x.setdefault("viande", 0)
-        x.setdefault("poisson", 0)
-        x.setdefault("vegetarien", 1)
-        x.setdefault("dessert_populaire", 1)
-    elif menu_type in {"pizza", "pates", "fete"}:
-        x.setdefault("viande", 1)
-        x.setdefault("poisson", 0)
-        x.setdefault("vegetarien", 0)
-        x.setdefault("dessert_populaire", 1)
-    else:
-        x.setdefault("viande", 1)
-        x.setdefault("poisson", 0)
-        x.setdefault("vegetarien", 0)
-        x.setdefault("dessert_populaire", 0)
+    # Defaults for optional weather fields
+    x.setdefault(TEMP_COL, 12.0)
+    x.setdefault(HUMIDITY_COL, 65.0)
+    x.setdefault(WIND_COL, 3.0)
 
-    x.setdefault("vacances", 0)
-    x.setdefault("jour_ferie", 0)
+    # Defaults for optional menu fields
+    x.setdefault("code_plat_raw", x.get("code_plat", "INCONNU"))
+    x.setdefault("code_entree_raw", x.get("code_entree", ""))
+    x.setdefault("code_dessert", x.get("code_dessert", ""))
+    x.setdefault("plat", x.get("plat", ""))
+    # Extra CSV columns not sent by API — default to empty so the preprocessor finds them
+    x.setdefault("code_legumes", "")
+    x.setdefault("code_laitage", "")
+    x.setdefault("code_gouter", "")
 
-    # Features présentes dans le dataset synthétique et attendues par certains artifacts.
-    # L'API REST expose un schéma minimal; on complète ici pour l'inférence.
-    if "present_theorique" not in x:
-        try:
-            nb_inscrits = float(x.get("nb_inscrits", 0) or 0)
-            nb_absents_prevus = float(x.get("nb_absents_prevus", 0) or 0)
-            x["present_theorique"] = int(max(0, round(nb_inscrits - nb_absents_prevus)))
-        except Exception:
-            x["present_theorique"] = 0
+    # Holiday flags
+    comment = ""
+    if x.get("is_ferie"):
+        comment = "FERIE"
+    elif x.get("is_vacances"):
+        comment = "VACANCES SCOLAIRES"
+    x.setdefault("commentaire_semaine", comment)
+    x.setdefault("commentaire_jour", "")
 
-    x.setdefault("evenement_special", 0)
-
-    if "semaine_annee" not in x:
-        m = int(x.get("mois", 1))
-        x["semaine_annee"] = int(np.clip((m - 1) * 4 + 2, 1, 52))
+    # Sector must be present
+    if SECTOR_COL not in x:
+        x[SECTOR_COL] = 1
 
     return x
 
 
-def predict_from_dataframe(
-    artifact: dict[str, Any],
-    input_df: pd.DataFrame,
-    history_df: pd.DataFrame | None = None,
-    safety_margin: float = DEFAULT_SAFETY_MARGIN,
-) -> PredictionOutput:
-    spec: FeatureSpec = artifact["feature_spec"]
-    leakage_cols = artifact.get("leakage_cols_dropped", [])
+def _predict_with_submodel(
+    sub_artifact: dict[str, Any],
+    features_df: pd.DataFrame,
+    target: str,
+    drop_cols: list[str],
+) -> float:
+    df = features_df.copy()
+    # Remove target and leakage columns
+    cols_to_drop = [c for c in drop_cols if c in df.columns] + [target]
+    df = df.drop(columns=cols_to_drop, errors="ignore")
 
-    if history_df is not None and len(history_df) > 0:
-        hist = history_df.copy()
-        hist["_is_input"] = 0
-        inp = input_df.copy()
-        inp["_is_input"] = 1
-        df_for_feat = pd.concat([hist, inp], axis=0, ignore_index=True)
-        df_feat_all = build_feature_frame(df_for_feat, spec)
-        df_feat = df_feat_all[df_feat_all["_is_input"] == 1].copy()
-    else:
-        df_feat = build_feature_frame(input_df, spec)
+    if "secteur" in df.columns:
+        df["secteur"] = df["secteur"].astype(str)
 
-    df_feat = df_feat.drop(columns=["_is_input"], errors="ignore")
+    df = cast_nullable_int_to_float(df)
 
-    df_feat = df_feat.drop(columns=[spec.date_col], errors="ignore")
-    df_feat = df_feat.drop(columns=leakage_cols, errors="ignore")
-    df_feat = cast_nullable_int_to_float(df_feat)
-
-    if artifact.get("model_framework") == "autogluon":
-        if TabularPredictor is None:
-            raise RuntimeError("AutoGluon n'est pas importable pour l'inférence.")
-        ag_model_path = artifact.get("autogluon_model_path")
-        if not ag_model_path:
-            raise RuntimeError("Chemin du modèle AutoGluon introuvable dans l'artifact.")
-        predictor = _load_autogluon_predictor(str(ag_model_path))
-        with _AUTOGLUON_PREDICT_LOCK:
-            y_pred = float(np.clip(predictor.predict(df_feat).to_numpy(dtype=float)[0], 0, None))
-    else:
-        preprocessor = artifact["preprocessor"]
-        model = artifact["model"]
-        X_pp = preprocessor.transform(df_feat)
-        y_pred = float(np.clip(model.predict(X_pp)[0], 0, None))
-
-    stock_disponible_kg = float(input_df.iloc[0].get("stock_disponible_kg", 0.0))
-    quantite_produite_kg = float(input_df.iloc[0].get("quantite_produite_kg", 0.0))
-    portion_moyenne_kg = float(input_df.iloc[0].get("portion_moyenne_kg", 0.52))
-    nb_inscrits = float(input_df.iloc[0].get("nb_inscrits", 0.0))
-    nb_absents_prevus = float(input_df.iloc[0].get("nb_absents_prevus", 0.0))
-
-    # Contrainte métier: on centre autour de (inscrits - absents) et on laisse le modèle ajuster ±10%,
-    # tout en imposant 0 <= repas <= inscrits.
-    repas_model = int(max(0, round(y_pred)))
-    base = float(max(0.0, nb_inscrits - nb_absents_prevus))
-    lower = int(max(0, round(base * 0.90)))
-    upper = int(min(round(nb_inscrits), round(base * 1.10)))
-    if upper < lower:
-        upper = lower
-    repas_predits = int(np.clip(repas_model, lower, upper))
-
-    business: BusinessResult = build_business_result(
-        nb_repas_predits=float(repas_predits),
-        portion_moyenne_kg=portion_moyenne_kg,
-        marge_securite=safety_margin,
-        stock_disponible_kg=stock_disponible_kg,
-        quantite_produite_kg=quantite_produite_kg,
-        nb_inscrits=nb_inscrits,
-        nb_absents_prevus=nb_absents_prevus,
-    )
-
-    return PredictionOutput(
-        nb_repas_predits=business.nb_repas_predits,
-        quantite_recommandee_kg=business.quantite_recommandee_kg,
-        gaspillage_estime_kg=business.gaspillage_estime_kg,
-        alertes=business.alertes,
-        kpis=business.kpis,
-        message=business.message,
-    )
+    preprocessor = sub_artifact["preprocessor"]
+    model = sub_artifact["model"]
+    X_pp = preprocessor.transform(df)
+    y_pred = float(np.clip(model.predict(X_pp)[0], 0.0, 1.0))
+    return y_pred
 
 
 def predict_from_dict(
     artifact: dict[str, Any],
     user_input: dict[str, Any],
-    history_df: pd.DataFrame | None = None,
-    safety_margin: float = DEFAULT_SAFETY_MARGIN,
 ) -> dict[str, Any]:
-    normalized = _normalize_streamlit_input(user_input)
-    normalized.setdefault("date", pd.Timestamp.today().normalize().date().isoformat())
-
+    normalized = _normalize_api_input(user_input)
     input_df = pd.DataFrame([normalized])
-    out = predict_from_dataframe(artifact, input_df, history_df=history_df, safety_margin=safety_margin)
-    payload = {
-        "nb_repas_predits": out.nb_repas_predits,
-        "quantite_recommandee_kg": out.quantite_recommandee_kg,
-        "gaspillage_estime_kg": out.gaspillage_estime_kg,
-        "alertes": out.alertes,
-        "kpis": out.kpis,
-        "message": out.message,
-    }
-    # Alias “métier” (checklist) — ne pas casser les clés existantes
-    payload.update(
-        {
-            "repas_prevus": payload["nb_repas_predits"],
-            "quantite_recommandee": payload["quantite_recommandee_kg"],
-            "gaspillage_estime": payload["gaspillage_estime_kg"],
-        }
+
+    spec: FeatureSpec = artifact["feature_spec"]
+    df_feat = build_feature_frame(input_df, spec)
+
+    drop_base: list[str] = artifact.get("drop_base", [])
+
+    # Predict participation rate
+    sub_part = artifact["participation"]
+    drop_part = drop_base + [TARGET_GASPILLAGE, "lag_1_gaspillage", "roll7_gaspillage"]
+    taux_participation = _predict_with_submodel(sub_part, df_feat, TARGET_PARTICIPATION, drop_part)
+
+    # Predict gaspillage rate
+    sub_gas = artifact["gaspillage"]
+    drop_gas = drop_base + [TARGET_PARTICIPATION, "lag_1_participation", "lag_7_participation", "roll7_participation"]
+    taux_gaspillage = _predict_with_submodel(sub_gas, df_feat, TARGET_GASPILLAGE, drop_gas)
+
+    result: BusinessResult = build_business_result(
+        taux_participation=taux_participation,
+        taux_gaspillage=taux_gaspillage,
+        secteur=int(normalized.get(SECTOR_COL, 1)),
+        is_ferie=bool(normalized.get("is_ferie", False)),
+        is_vacances=bool(normalized.get("is_vacances", False)),
     )
-    return payload
+
+    return {
+        "taux_participation_predit": result.taux_participation,
+        "taux_gaspillage_predit": result.taux_gaspillage,
+        "alertes": result.alertes,
+        "message": result.message,
+    }

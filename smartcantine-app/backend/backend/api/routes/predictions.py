@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, status
-
 from backend.api.dependencies import get_prediction_service
 from backend.schemas.prediction import PredictionRequest, PredictionResponse
 from backend.services.prediction_service import ModelUnavailableError, PredictionService

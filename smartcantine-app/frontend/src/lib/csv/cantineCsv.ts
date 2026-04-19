@@ -1,4 +1,4 @@
-import type { AiPredictionRequest, AiJourSemaine, AiMenuType } from "@/types";
+import type { AiPredictionRequest } from "@/types";
 
 export type CantineCsvImport = {
   version: 1;
@@ -139,29 +139,8 @@ function toNumber(value: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-function isJourSemaine(value: unknown): value is AiJourSemaine {
-  return (
-    value === "Lundi" ||
-    value === "Mardi" ||
-    value === "Mercredi" ||
-    value === "Jeudi" ||
-    value === "Vendredi" ||
-    value === "Samedi" ||
-    value === "Dimanche"
-  );
-}
-
-function isMenuType(value: unknown): value is AiMenuType {
-  return (
-    value === "standard" ||
-    value === "poisson" ||
-    value === "vegetarien" ||
-    value === "pizza" ||
-    value === "pates" ||
-    value === "fete" ||
-    value === "eco" ||
-    value === "gourmet"
-  );
+function isSecteur(value: unknown): value is 1 | 2 | 3 {
+  return value === 1 || value === 2 || value === 3;
 }
 
 type ParsedRow = Record<string, string>;
@@ -174,39 +153,10 @@ function firstNonEmpty(row: ParsedRow, keys: string[]): string | null {
   return null;
 }
 
-export function mealsFromRow(row: ParsedRow): number | null {
-  const raw = firstNonEmpty(row, [
-    "nb_repas_consommes",
-    "repas_consommes",
-    "nb_repas",
-    "repas",
-    "nombre_repas",
-    "nbrepas",
-  ]);
-  const n = toNumber(raw);
-  return n == null ? null : Math.max(0, Math.round(n));
-}
-
-export function wasteKgFromRow(row: ParsedRow): number | null {
-  const kgRaw = firstNonEmpty(row, [
-    "gaspillage_kg",
-    "gasp_kg",
-    "gaspillagekg",
-    "gaspillage",
-    "gaspillage_total_kg",
-  ]);
-  const kg = toNumber(kgRaw);
-  if (kg != null) return kg;
-
-  const gRaw = firstNonEmpty(row, [
-    "gaspillage_g",
-    "gasp_g",
-    "gaspillage_grammes",
-    "gaspillage_gramme",
-  ]);
-  const g = toNumber(gRaw);
-  if (g == null) return null;
-  return g / 1000;
+export function tauxParticipationFromRow(row: ParsedRow): string | null {
+  const taux = toNumber(row.taux_participation);
+  if (taux == null) return null;
+  return `${Math.round(taux * 100)} %`;
 }
 
 export function parseCantineRows(csvText: string): { headers: string[]; rows: ParsedRow[] } {
@@ -257,12 +207,12 @@ export function pickDefaultPredictionRow(rows: ParsedRow[]): { row: ParsedRow; d
     .map((r) => {
       const date = r.date;
       const dateTs = date ? parseDateIso(date) : null;
-      const cantineId = toNumber(r.cantine_id) ?? toNumber(r.cantineid);
+      const cantineId = toNumber(r.secteur);
       return { r, date: date ?? null, dateTs, cantineId: cantineId != null ? Math.trunc(cantineId) : null };
     })
     .filter((x) => x.dateTs != null);
 
-  // 1) Demain + cantine_id=1 si possible
+  // 1) Demain + secteur=1 si possible
   const tomorrowCantine1 = withDate.find((x) => x.date === targetDate && x.cantineId === 1);
   if (tomorrowCantine1) return { row: tomorrowCantine1.r, date: tomorrowCantine1.date, cantineId: tomorrowCantine1.cantineId };
 
@@ -270,7 +220,7 @@ export function pickDefaultPredictionRow(rows: ParsedRow[]): { row: ParsedRow; d
   const tomorrowAny = withDate.find((x) => x.date === targetDate);
   if (tomorrowAny) return { row: tomorrowAny.r, date: tomorrowAny.date, cantineId: tomorrowAny.cantineId };
 
-  // 3) Date max + cantine_id=1
+  // 3) Date max + secteur=1
   const cantine1 = withDate.filter((x) => x.cantineId === 1).sort((a, b) => (b.dateTs! - a.dateTs!));
   if (cantine1[0]) return { row: cantine1[0].r, date: cantine1[0].date, cantineId: cantine1[0].cantineId };
 
@@ -281,40 +231,49 @@ export function pickDefaultPredictionRow(rows: ParsedRow[]): { row: ParsedRow; d
   }
 
   // 5) fallback: première ligne
-  const cantineId = toNumber(rows[0].cantine_id) ?? toNumber(rows[0].cantineid);
+  const cantineId = toNumber(rows[0].secteur);
   return { row: rows[0], date: rows[0].date ?? null, cantineId: cantineId != null ? Math.trunc(cantineId) : null };
 }
 
 export function toAiPredictionRequestFromRow(row: ParsedRow): AiPredictionRequest {
-  const jour = row.jour_semaine;
-  const menu = row.menu_type;
+  // Secteur: colonnes "secteur" ou "Secteur"
+  const secteurRaw = toNumber(firstNonEmpty(row, ["secteur"]));
+  const secteur = secteurRaw != null ? Math.round(secteurRaw) : 1;
+  if (!isSecteur(secteur)) throw new Error(`Valeur de secteur invalide: ${secteur}. Attendu: 1, 2 ou 3.`);
 
-  if (!isJourSemaine(jour)) throw new Error("Colonne 'jour_semaine' invalide ou manquante.");
-  if (!isMenuType(menu)) throw new Error("Colonne 'menu_type' invalide ou manquante.");
+  // Météo: colonnes normalisées par normalizeHeader()
+  // "Température" → "temperature", "Humidité" → "humidite"
+  // "Vitesse du vent moyen 10 mn" → "vitesse_du_vent_moyen_10_mn"
+  const temperature = toNumber(firstNonEmpty(row, ["temperature"])) ?? 12.0;
+  const humidite = toNumber(firstNonEmpty(row, ["humidite"])) ?? 65.0;
+  const vent = toNumber(firstNonEmpty(row, ["vitesse_du_vent_moyen_10_mn", "vent"])) ?? 3.0;
 
-  const mois = toNumber(row.mois);
-  const nbInscrits = toNumber(row.nb_inscrits);
-  const nbAbsentsPrevus = toNumber(row.nb_absents_prevus);
-  const stock = toNumber(row.stock_disponible_kg);
-  const produced = toNumber(row.quantite_produite_kg);
-  const portion = toNumber(row.portion_moyenne_kg);
+  // Menu
+  const code_plat = firstNonEmpty(row, ["code_plat", "code_plat_raw"]) ?? "INCONNU";
+  const code_entree = firstNonEmpty(row, ["code_entree", "code_entree_raw"]) ?? undefined;
+  const code_dessert = firstNonEmpty(row, ["code_dessert"]) ?? undefined;
+  const plat = firstNonEmpty(row, ["plat"]) ?? undefined;
 
-  if (mois == null) throw new Error("Colonne 'mois' invalide ou manquante.");
-  if (nbInscrits == null) throw new Error("Colonne 'nb_inscrits' invalide ou manquante.");
-  if (nbAbsentsPrevus == null) throw new Error("Colonne 'nb_absents_prevus' invalide ou manquante.");
-  if (stock == null) throw new Error("Colonne 'stock_disponible_kg' invalide ou manquante.");
-  if (produced == null) throw new Error("Colonne 'quantite_produite_kg' invalide ou manquante.");
-  if (portion == null) throw new Error("Colonne 'portion_moyenne_kg' invalide ou manquante.");
+  // Jours fériés / vacances depuis "commentaire_semaine"
+  const commentaire = (firstNonEmpty(row, ["commentaire_semaine"]) ?? "").toUpperCase();
+  const is_ferie = commentaire.includes("FERIE");
+  const is_vacances = commentaire.includes("VACANCES");
+
+  // Date: on garde la valeur brute ISO si présente
+  const date = firstNonEmpty(row, ["date"]) ?? undefined;
 
   return {
-    jour_semaine: jour,
-    mois: Math.round(mois),
-    nb_inscrits: Math.round(nbInscrits),
-    nb_absents_prevus: Math.round(nbAbsentsPrevus),
-    menu_type: menu,
-    stock_disponible_kg: stock,
-    quantite_produite_kg: produced,
-    portion_moyenne_kg: portion,
+    ...(date ? { date } : {}),
+    secteur,
+    temperature,
+    humidite,
+    vent,
+    code_plat,
+    ...(code_entree ? { code_entree } : {}),
+    ...(code_dessert ? { code_dessert } : {}),
+    ...(plat ? { plat } : {}),
+    is_ferie,
+    is_vacances,
   };
 }
 

@@ -76,40 +76,32 @@ export interface ApiErrorResponse {
 // IA / Prédictions (smartcanteen-ai-backend)
 // ─────────────────────────────────────────────────────────────────────────────
 
-export type AiJourSemaine =
-  | "Lundi"
-  | "Mardi"
-  | "Mercredi"
-  | "Jeudi"
-  | "Vendredi"
-  | "Samedi"
-  | "Dimanche";
-
-export type AiMenuType =
-  | "standard"
-  | "poisson"
-  | "vegetarien"
-  | "pizza"
-  | "pates"
-  | "fete"
-  | "eco"
-  | "gourmet";
-
 export interface AiPredictionRequest {
-  jour_semaine: AiJourSemaine;
-  mois: number;
-  nb_inscrits: number;
-  nb_absents_prevus: number;
-  menu_type: AiMenuType;
-  stock_disponible_kg: number;
-  quantite_produite_kg: number;
-  portion_moyenne_kg: number;
+  /** ISO date string YYYY-MM-DD (optionnel, défaut = aujourd'hui) */
+  date?: string;
+  /** Secteur de la cantine (1, 2 ou 3) */
+  secteur: 1 | 2 | 3;
+  /** Température extérieure en °C */
+  temperature: number;
+  /** Humidité relative en % */
+  humidite: number;
+  /** Vitesse du vent (km/h ou m/s selon la source) */
+  vent: number;
+  /** Code du plat principal (ex: VBF, VPF, PLC, AB) */
+  code_plat: string;
+  code_entree?: string;
+  code_dessert?: string;
+  /** Intitulé du plat (améliore la détection poisson/viande) */
+  plat?: string;
+  is_ferie: boolean;
+  is_vacances: boolean;
 }
 
 export interface AiPredictionResponse {
-  repas_prevus: number;
-  quantite_recommandee: number;
-  gaspillage_estime: number;
+  /** Taux de participation prédit entre 0 et 1 */
+  taux_participation_predit: number;
+  /** Taux de gaspillage prédit entre 0 et 1 */
+  taux_gaspillage_predit: number;
   alertes: string[];
   message: string;
 }
@@ -145,3 +137,50 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   manage_users: "Gérer les membres",
   settings: "Paramètres",
 };
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Menus
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface Menu {
+  ulid: string;
+  date: string;          // YYYY-MM-DD
+  secteur: 1 | 2 | 3;
+  code_plat: string;
+  nom_plat: string;
+  entree: string | null;
+  dessert: string | null;
+  is_ferie: boolean;
+  is_vacances: boolean;
+  predicted_participation: number | null;  // 0–1 rate
+  predicted_waste: number | null;          // 0–1 rate
+  predicted_at: string | null;
+  predicted_error: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MenuListResponse {
+  items: Menu[];
+  total: number;
+}
+
+export interface MenuCreateRequest {
+  date: string;
+  secteur: 1 | 2 | 3;
+  code_plat: string;
+  nom_plat: string;
+  entree?: string;
+  dessert?: string;
+  is_ferie: boolean;
+  is_vacances: boolean;
+}
+
+export interface MenuUpdateRequest {
+  code_plat?: string;
+  nom_plat?: string;
+  entree?: string | null;
+  dessert?: string | null;
+  is_ferie?: boolean;
+  is_vacances?: boolean;
+}

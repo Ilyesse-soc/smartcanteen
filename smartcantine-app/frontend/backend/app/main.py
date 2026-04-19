@@ -14,6 +14,7 @@ from app.config import get_settings
 from app.database import Base, engine
 from app.routers import auth, invitations, users
 from app.routers import csv_imports
+from app.routers import menus
 
 settings = get_settings()
 
@@ -48,15 +49,30 @@ app.include_router(auth.router, prefix="/api")
 app.include_router(users.router, prefix="/api")
 app.include_router(invitations.router, prefix="/api")
 app.include_router(csv_imports.router, prefix="/api")
+app.include_router(menus.router, prefix="/api")
 
 
-# ── Ensure CSV imports table exists (MariaDB/SQLite) ─────────────────────
+# ── Ensure CSV imports table exists + drop legacy columns ─────────────────
 @app.on_event("startup")
 async def _ensure_csv_imports_table() -> None:
     from app.models.csv_import import CsvImport  # noqa: F401
+    from sqlalchemy import text as sa_text
 
     async with engine.begin() as conn:
         await conn.run_sync(lambda sync_conn: CsvImport.__table__.create(sync_conn, checkfirst=True))
+        # Drop csv_text if it still exists (legacy column, too large for big CSVs)
+        try:
+            await conn.execute(sa_text("ALTER TABLE csv_imports DROP COLUMN csv_text"))
+        except Exception:
+            pass  # Column already absent — nothing to do
+
+
+@app.on_event("startup")
+async def _ensure_menus_table() -> None:
+    from app.models.menu import Menu  # noqa: F401
+
+    async with engine.begin() as conn:
+        await conn.run_sync(lambda sync_conn: Menu.__table__.create(sync_conn, checkfirst=True))
 
 
 # ── SQLite bootstrap (mode 3 conteneurs) ───────────────────────────────────
