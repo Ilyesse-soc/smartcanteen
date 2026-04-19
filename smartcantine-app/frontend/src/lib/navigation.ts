@@ -5,7 +5,7 @@
 
 import type { Role } from "@/types";
 
-export type NavIconId = "home" | "cpu" | "package" | "utensils" | "database" | "users" | "calendar" | "book-open";
+export type NavIconId = "home" | "cpu" | "utensils" | "database" | "users" | "book-open";
 
 export type NavItem = {
   label: string;
@@ -22,12 +22,6 @@ export const NAV_ITEMS: NavItem[] = [
     allowedRoles: ["admin", "predictor", "reader"],
   },
   {
-    label: "Réservations",
-    href: "/reservations",
-    icon: "calendar",
-    allowedRoles: ["admin", "predictor", "reader"],
-  },
-  {
     label: "Menus",
     href: "/menu",
     icon: "book-open",
@@ -37,12 +31,6 @@ export const NAV_ITEMS: NavItem[] = [
     label: "Prédiction IA",
     href: "/predictions",
     icon: "cpu",
-    allowedRoles: ["admin", "predictor"],
-  },
-  {
-    label: "Gestion des stocks",
-    href: "/stocks",
-    icon: "package",
     allowedRoles: ["admin", "predictor"],
   },
   {
@@ -72,9 +60,7 @@ export function getNavItemsForRole(role: Role): NavItem[] {
 /** Préfixe de chemin → rôles autorisés (hors `/` dashboard et pages non listées pour les rôles authentifiés). */
 export const ROUTE_PERMISSIONS: Record<string, readonly Role[]> = {
   "/predictions": ["admin", "predictor"],
-  "/stocks": ["admin", "predictor"],
   "/menu": ["admin", "predictor", "reader"],
-  "/reservations": ["admin", "predictor", "reader"],
   "/display": ["admin"],
   "/database": ["admin"],
   "/settings/members": ["admin"],
